@@ -22,7 +22,7 @@ workflows:
           EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_current"
           PROJECT_DIR=""
           ZIP=""
-          for candidate in "$CM_BUILD_DIR/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.zip" "$CM_BUILD_DIR/SonusEdit_1.0.7_CODE17.zip"; do
+          for candidate in "$CM_BUILD_DIR/SonusEdit.zip" "$CM_BUILD_DIR/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.zip" "$CM_BUILD_DIR/SonusEdit_1.0.7_CODE17.zip"; do
             if [ -f "$candidate" ]; then ZIP="$candidate"; break; fi
           done
           if [ -n "$ZIP" ]; then
@@ -41,7 +41,7 @@ workflows:
             PROJECT_DIR="$CM_BUILD_DIR/SonusEdit"
             echo "Nenhum ZIP SonusEdit*.zip encontrado; usando pasta do repositório: $PROJECT_DIR"
           else
-            echo "ERROR: Nenhum pacote SonusEdit*.zip ou pasta SonusEdit/ válido foi encontrado."
+            echo "ERROR: SonusEdit.zip (ou pacote legado compatível) e pasta SonusEdit/ não encontrados."
             find "$CM_BUILD_DIR" -maxdepth 2 -type f -print | head -n 100
             exit 21
           fi
