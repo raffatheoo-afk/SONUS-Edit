@@ -283,9 +283,9 @@ workflows:
           echo '79fd098ff8d51c9b8db622f502792d1bf76cf6a54a7c3bd2afbae591fea525bc  app/src/main/res/raw/sonus_particles_black_30fps.mp4' | shasum -a 256 -c -
           ! grep -R -q 'effect_particles_source.webp\|drawAnimatedEffect\|atlasFrames' app/src/main
 
-          # CODE17: caption audio recovery, ETA, font catalog and caption coverage.
-          grep -q 'warmRemoteAssetThumbnails18' "$FLOW"
-          grep -q 'sonus_gallery_thumbs_v3' "$FLOW"
+          # CODE17 FIX2: validate the current pCloud thumbnail batch/cache implementation.
+          grep -q 'repo.prepareThumbnailUrls(visible)' "$FLOW"
+          grep -q 'sonus_gallery_thumbs_v4' "$FLOW"
           grep -q 'assignmentsForExport' app/src/main/java/com/sonusstudios/sonusedit/create/VisualTransitionPreferences.kt
           grep -q 'ExportEtaEstimator15' app/src/main/java/com/sonusstudios/sonusedit/media/ExportForegroundService.kt
 
