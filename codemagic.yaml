@@ -22,7 +22,7 @@ workflows:
           EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_current"
           PROJECT_DIR=""
           ZIP=""
-          for candidate in "$CM_BUILD_DIR/SonusEdit_1.0.7_CODE17.zip" "$CM_BUILD_DIR/SonusEdit.zip"; do
+          for candidate in "$CM_BUILD_DIR/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.zip" "$CM_BUILD_DIR/SonusEdit_1.0.7_CODE17.zip"; do
             if [ -f "$candidate" ]; then ZIP="$candidate"; break; fi
           done
           if [ -n "$ZIP" ]; then
@@ -396,12 +396,12 @@ workflows:
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
           mkdir -p "$CM_BUILD_DIR/artifacts"
-          cp "$APK" "$CM_BUILD_DIR/artifacts/SonusEdit.apk"
-          keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SonusEdit.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SIGNER_SHA256.txt" || true
-          shasum -a 256 "$CM_BUILD_DIR/artifacts/SonusEdit.apk" | tee "$CM_BUILD_DIR/artifacts/SHA256.txt"
+          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk"
+          keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_SIGNER_SHA256.txt" || true
+          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk" | tee "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_SHA256.txt"
     artifacts:
-      - artifacts/SonusEdit.apk
-      - artifacts/SHA256.txt
-      - artifacts/SIGNER_SHA256.txt
+      - artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk
+      - artifacts/SONUS_EDIT_1.0.7_CODE17_SHA256.txt
+      - artifacts/SONUS_EDIT_1.0.7_CODE17_SIGNER_SHA256.txt
       - _sonus_edit/**/app/build/test-results/**
       - _sonus_edit/**/app/build/reports/**
