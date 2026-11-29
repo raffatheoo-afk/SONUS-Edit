@@ -1,6 +1,6 @@
 workflows:
-  sonus-edit-1-0-7-code17:
-    name: Sonus Edit 1.0.7 CODE17
+  sonus-edit-1-0-8-code18:
+    name: Sonus Edit 1.0.8 CODE18
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
@@ -48,14 +48,14 @@ workflows:
           test -f "$PROJECT_DIR/settings.gradle.kts"
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          grep -qx 'versionName=1.0.7' "$PROJECT_DIR/BUILD_VERSION.txt"
-          grep -qx 'versionCode=17' "$PROJECT_DIR/BUILD_VERSION.txt"
-          grep -q 'versionName = "1.0.7"' "$PROJECT_DIR/app/build.gradle.kts"
-          grep -q 'versionCode = 17' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -qx 'versionName=1.0.8' "$PROJECT_DIR/BUILD_VERSION.txt"
+          grep -qx 'versionCode=18' "$PROJECT_DIR/BUILD_VERSION.txt"
+          grep -q 'versionName = "1.0.8"' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionCode = 18' "$PROJECT_DIR/app/build.gradle.kts"
           echo "SONUS_EDIT_PROJECT_DIR=$PROJECT_DIR" >> "$CM_ENV"
           echo "Projeto preparado em: $PROJECT_DIR"
 
-      - name: Validate Sonus Edit 1.0.7 CODE17
+      - name: Validate Sonus Edit 1.0.8 CODE18
         script: |
           set -euo pipefail
           cd "$SONUS_EDIT_PROJECT_DIR"
@@ -75,6 +75,12 @@ workflows:
           STATS=app/src/main/java/com/sonusstudios/sonusedit/stats/UsageStatsStore.kt
           STATS_UI=app/src/main/java/com/sonusstudios/sonusedit/ui/StatisticsScreen.kt
           KEY_SHADER=app/src/main/res/raw/sonus_video_key_fragment.glsl
+          FILTER_TUNING=app/src/main/java/com/sonusstudios/sonusedit/create/FilterVisualTuning.kt
+          FILTER_SHADER=app/src/main/res/raw/sonus_natural_filter_fragment.glsl
+          TRANSITIONS=app/src/main/java/com/sonusstudios/sonusedit/create/VisualTransitionPreferences.kt
+          TRANSITION_UI=app/src/main/java/com/sonusstudios/sonusedit/ui/AutomationSettingsScreen.kt
+          FILTER_TEST=app/src/test/java/com/sonusstudios/sonusedit/create/FilterVisualTuningTest.kt
+          TRANSITION_TEST=app/src/test/java/com/sonusstudios/sonusedit/create/VisualTransitionCatalogTest.kt
 
           for f in "$FLOW" "$MODELS" "$EXPORTER" "$VISUAL" "$CATALOG" "$CATALOG_REPO" "$PCLOUD_CLIENT" "$LINK" "$WHISPER" "$WAV" "$ROUTER" "$CONTRACT" "$APP" "$STATS" "$STATS_UI" "$KEY_SHADER" \
             app/src/main/java/com/sonusstudios/sonusedit/create/VideoAudioSourceInspector.kt \
@@ -107,7 +113,7 @@ workflows:
             app/src/test/java/com/sonusstudios/sonusedit/create/Code24LyricPaletteTest.kt \
             app/src/test/java/com/sonusstudios/sonusedit/create/Code29FontAndImageRotationTest.kt \
             app/src/test/java/com/sonusstudios/sonusedit/create/AutomationPlannerTest.kt \
-            scripts/validate_v1_0_7_code17.py \
+            scripts/validate_v1_0_8_code18.py \
             app/src/main/java/com/sonusstudios/sonusedit/create/RemoteImageSelection14.kt \
             app/src/main/java/com/sonusstudios/sonusedit/create/CaptionRequestGuard14.kt \
             app/src/main/java/com/sonusstudios/sonusedit/create/GalleryQueryRequestGate14.kt \
@@ -123,6 +129,7 @@ workflows:
             app/src/main/java/com/sonusstudios/sonusedit/catalog/PCloudSearchCachePolicy.kt \
             app/src/main/java/com/sonusstudios/sonusedit/create/VisualTransitionPreferences.kt \
             app/src/test/java/com/sonusstudios/sonusedit/create/VisualTransitionCatalogTest.kt \
+            "$FILTER_TUNING" "$FILTER_SHADER" "$TRANSITIONS" "$TRANSITION_UI" "$FILTER_TEST" "$TRANSITION_TEST" \
             app/src/test/java/com/sonusstudios/sonusedit/create/ImageCooldownPlannerTest.kt \
             app/src/test/java/com/sonusstudios/sonusedit/create/SmartImageSelectorManualSearchTest.kt \
             app/src/test/java/com/sonusstudios/sonusedit/catalog/PCloudSearchCachePolicyTest.kt \
@@ -142,14 +149,25 @@ workflows:
 
           # Version/dependency/signing contracts.
           grep -q 'applicationId = "com.sonusstudios.sonusedit"' app/build.gradle.kts
-          grep -q 'versionCode = 17' app/build.gradle.kts
-          grep -q 'versionName = "1.0.7"' app/build.gradle.kts
-          grep -q 'versionName=1.0.7' BUILD_VERSION.txt
-          grep -q 'versionCode=17' BUILD_VERSION.txt
-          grep -q 'Text("1.0.7"' app/src/main/java/com/sonusstudios/sonusedit/ui/HomeScreen.kt
-          grep -q 'Text("1.0.7"' "$FLOW"
-          grep -q 'Versão 1.0.7' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
-          grep -q '1.0.7 • CODE 17' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
+          grep -q 'versionCode = 18' app/build.gradle.kts
+          grep -q 'versionName = "1.0.8"' app/build.gradle.kts
+          grep -q 'versionName=1.0.8' BUILD_VERSION.txt
+          grep -q 'versionCode=18' BUILD_VERSION.txt
+          grep -q 'Text("1.0.8"' app/src/main/java/com/sonusstudios/sonusedit/ui/HomeScreen.kt
+          grep -q 'Text("1.0.8"' "$FLOW"
+          grep -q 'Versão 1.0.8' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
+          grep -q '1.0.8 • CODE 18' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
+          # CODE18: filter looks are shared by export and previews; random transitions default to six families.
+          grep -q 'FilterVisualTuning.profile(filter)' "$VISUAL"
+          grep -q 'FilterVisualTuning.profile(preset)' "$FLOW"
+          grep -q 'applyFilterPreviewBitmap18' "$FLOW"
+          grep -q 'uRedGain' "$FILTER_SHADER"
+          grep -q 'RANDOM_FAMILY_LIMIT = 6' "$TRANSITIONS"
+          grep -q 'VisualTransitionMode.RANDOM.name' "$TRANSITIONS"
+          grep -q 'Aleatório • 6 por projeto' "$TRANSITION_UI"
+          grep -q 'FilterVisualTuningTest' "$FILTER_TEST" || grep -q 'all visible presets have a dedicated visual profile' "$FILTER_TEST"
+          grep -q 'six families once' "$TRANSITION_TEST"
+          grep -q 'Natural e Preto e branco: mantidos sem alterações' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
           grep -q 'io.github.junkfood02.youtubedl-android:library:0.18.1' app/build.gradle.kts
           grep -q 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1' app/build.gradle.kts
           grep -q 'dev.ffmpegkit-maintained:whisper-android:1.0.0' app/build.gradle.kts
@@ -320,11 +338,11 @@ workflows:
           test -f app/src/main/java/com/sonusstudios/sonusedit/create/CaptionEtaEstimator13.kt
           test -f app/src/test/java/com/sonusstudios/sonusedit/create/Code27CaptionEtaTest.kt
           # Includes low-memory Gallery, audio-playback and review-screen maintenance guards.
-          python3 scripts/validate_v1_0_7_code17.py
+          python3 scripts/validate_v1_0_8_code18.py
           test -f app/src/test/java/com/sonusstudios/sonusedit/create/Code24LyricPaletteTest.kt
           test -f app/src/main/java/com/sonusstudios/sonusedit/media/PCloudEffectLibrary.kt
 
-          echo "Sonus Edit 1.0.7 / CODE17 static validation passed."
+          echo "Sonus Edit 1.0.8 / CODE18 static validation passed."
 
       - name: Restore original persistent Sonus Edit signer (CODE16 identity)
         script: |
@@ -396,12 +414,12 @@ workflows:
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
           mkdir -p "$CM_BUILD_DIR/artifacts"
-          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk"
-          keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_SIGNER_SHA256.txt" || true
-          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk" | tee "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.7_CODE17_SHA256.txt"
+          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.8_CODE18.apk"
+          keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.8_CODE18.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.8_CODE18_SIGNER_SHA256.txt" || true
+          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.8_CODE18.apk" | tee "$CM_BUILD_DIR/artifacts/SONUS_EDIT_1.0.8_CODE18_SHA256.txt"
     artifacts:
-      - artifacts/SONUS_EDIT_1.0.7_CODE17_MINIATURAS_BLOQUEIO_FIX1.apk
-      - artifacts/SONUS_EDIT_1.0.7_CODE17_SHA256.txt
-      - artifacts/SONUS_EDIT_1.0.7_CODE17_SIGNER_SHA256.txt
+      - artifacts/SONUS_EDIT_1.0.8_CODE18.apk
+      - artifacts/SONUS_EDIT_1.0.8_CODE18_SHA256.txt
+      - artifacts/SONUS_EDIT_1.0.8_CODE18_SIGNER_SHA256.txt
       - _sonus_edit/**/app/build/test-results/**
       - _sonus_edit/**/app/build/reports/**
