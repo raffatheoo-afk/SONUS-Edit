@@ -64,7 +64,8 @@ workflows:
 
       - name: Validate Sonus Edit 1.0.8 CODE18
         script: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          trap 'status=$?; echo "ERRO: validação falhou na linha ${LINENO}: ${BASH_COMMAND}" >&2; exit "$status"' ERR
           cd "$SONUS_EDIT_PROJECT_DIR"
           FLOW=app/src/main/java/com/sonusstudios/sonusedit/ui/CreateFlowScreen18.kt
           MODELS=app/src/main/java/com/sonusstudios/sonusedit/create/CreateModels.kt
@@ -251,7 +252,11 @@ workflows:
           grep -q 'const val HORIZONTAL = "16:9"' "$MODELS"
           grep -q 'VIDEO_EXTRACTED' "$MODELS"
           grep -q 'DurationPreset.INFINITE' "$FLOW"
-          grep -q 'kZpRVYJZCVInrVg53M8t2JVi0nyFVjrg28ik' "$CATALOG"
+          # R2 categories replace the former pCloud public-link identifiers.
+          grep -q 'MUSIC_PUBLIC_CODE_PRIMARY = "musicas"' "$CATALOG"
+          grep -q 'IMAGE_PUBLIC_CODE = "vertical"' "$CATALOG"
+          grep -q 'IMAGE_HORIZONTAL_PUBLIC_CODE = "horizontal"' "$CATALOG"
+          ! grep -q 'kZpRVYJZCVInrVg53M8t2JVi0nyFVjrg28ik' "$CATALOG"
           grep -q 'class PCloudHorizontalImageRepository' "$CATALOG_REPO"
           grep -q 'draft.outputWidth()' "$EXPORTER"
           grep -q 'draft.outputHeight()' "$EXPORTER"
@@ -308,9 +313,9 @@ workflows:
           echo '79fd098ff8d51c9b8db622f502792d1bf76cf6a54a7c3bd2afbae591fea525bc  app/src/main/res/raw/sonus_particles_black_30fps.mp4' | shasum -a 256 -c -
           ! grep -R -q 'effect_particles_source.webp\|drawAnimatedEffect\|atlasFrames' app/src/main
 
-          # CODE17 FIX2: validate the current pCloud thumbnail batch/cache implementation.
+          # CODE18 R2: validate the original-object URL batch and on-device image cache.
           grep -q 'repo.prepareThumbnailUrls(visible)' "$FLOW"
-          grep -q 'sonus_gallery_thumbs_v4' "$FLOW"
+          grep -q 'sonus_gallery_thumbs_r2_v1' "$FLOW"
           grep -q 'assignmentsForExport' app/src/main/java/com/sonusstudios/sonusedit/create/VisualTransitionPreferences.kt
           grep -q 'ExportEtaEstimator15' app/src/main/java/com/sonusstudios/sonusedit/media/ExportForegroundService.kt
 
