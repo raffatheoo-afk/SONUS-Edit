@@ -4,6 +4,9 @@ workflows:
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
+      # Create this Codemagic variable group and add SONUS_API_TOKEN as a Secret.
+      groups:
+        - sonus_r2
       # Uses the exact persistent CODE16 signer already shipped with the working baseline; no new key is generated.
       vars:
         CM_CLONE_DEPTH: 1
@@ -17,6 +20,10 @@ workflows:
       - name: Prepare Sonus Edit package
         script: |
           set -euo pipefail
+          if [ -z "${SONUS_API_TOKEN:-}" ]; then
+            echo "ERROR: Cadastre SONUS_API_TOKEN como Secret no grupo sonus_r2 do Codemagic."
+            exit 23
+          fi
           # Prefer the packaged ZIP when present. This prevents a stale SonusEdit/ checkout
           # from silently overriding a newer package uploaded to the repository.
           EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_current"
