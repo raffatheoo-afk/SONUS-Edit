@@ -232,9 +232,9 @@ workflows:
           grep -q 'Color(0xFF6F2027)' "$FLOW"
           ! grep -q 'StepIndicator18' "$FLOW"
 
-          # Stream: artwork, shuffle and temporary search/list.
+          # Stream: preserve its internal artwork/search/list implementation while keeping its UI entry hidden in CODE20.
           grep -q 'MusicArtwork18' "$FLOW"
-          grep -q 'Icons.Default.Shuffle' "$FLOW"
+          ! grep -q 'Icons.Default.Shuffle' "$FLOW"
           grep -q 'showStreamBrowser' "$FLOW"
           grep -q 'Pesquisar música ou artista' "$FLOW"
           grep -q 'chooseSpecificStream' "$FLOW"
