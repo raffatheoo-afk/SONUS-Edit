@@ -1,6 +1,6 @@
 workflows:
   sonus-edit-2-0-code20:
-    name: Sonus Edit 2.0.1 CODE20
+    name: Sonus Edit 2.0.2 CODE20
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
@@ -29,7 +29,7 @@ workflows:
           EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_current"
           PROJECT_DIR=""
           ZIP=""
-          for candidate in "$CM_BUILD_DIR/SonusEdit.zip"; do
+          for candidate in "$CM_BUILD_DIR/SonusEdit_2.0.2_CODE20.zip" "$CM_BUILD_DIR/SonusEdit.zip"; do
             if [ -f "$candidate" ]; then ZIP="$candidate"; break; fi
           done
           if [ -n "$ZIP" ]; then
@@ -48,21 +48,21 @@ workflows:
             PROJECT_DIR="$CM_BUILD_DIR/SonusEdit"
             echo "Nenhum ZIP SonusEdit*.zip encontrado; usando pasta do repositório: $PROJECT_DIR"
           else
-            echo "ERROR: SonusEdit.zip da versão 2.0.1 CODE20 ou pasta SonusEdit/ não encontrados."
+            echo "ERROR: SonusEdit_2.0.2_CODE20.zip, SonusEdit.zip ou pasta SonusEdit/ não encontrados."
             find "$CM_BUILD_DIR" -maxdepth 2 -type f -print | head -n 100
             exit 21
           fi
           test -f "$PROJECT_DIR/settings.gradle.kts"
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          grep -qx 'versionName=2.0.1' "$PROJECT_DIR/BUILD_VERSION.txt"
+          grep -qx 'versionName=2.0.2' "$PROJECT_DIR/BUILD_VERSION.txt"
           grep -qx 'versionCode=20' "$PROJECT_DIR/BUILD_VERSION.txt"
-          grep -q 'versionName = "2.0.1"' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionName = "2.0.2"' "$PROJECT_DIR/app/build.gradle.kts"
           grep -q 'versionCode = 20' "$PROJECT_DIR/app/build.gradle.kts"
           echo "SONUS_EDIT_PROJECT_DIR=$PROJECT_DIR" >> "$CM_ENV"
           echo "Projeto preparado em: $PROJECT_DIR"
 
-      - name: Validate Sonus Edit 2.0.1 CODE20
+      - name: Validate Sonus Edit 2.0.2 CODE20
         script: |
           set -Eeuo pipefail
           trap 'status=$?; echo "ERRO: validação falhou na linha ${LINENO}: ${BASH_COMMAND}" >&2; exit "$status"' ERR
@@ -129,7 +129,7 @@ workflows:
             app/src/test/java/com/sonusstudios/sonusedit/create/Code24LyricPaletteTest.kt \
             app/src/test/java/com/sonusstudios/sonusedit/create/Code29FontAndImageRotationTest.kt \
             app/src/test/java/com/sonusstudios/sonusedit/create/AutomationPlannerTest.kt \
-            scripts/validate_sonus_edit_2_0_1_code20.py \
+            scripts/validate_sonus_edit_2_0_2_code20.py \
             app/src/main/java/com/sonusstudios/sonusedit/create/RemoteImageSelection14.kt \
             app/src/main/java/com/sonusstudios/sonusedit/create/CaptionRequestGuard14.kt \
             app/src/main/java/com/sonusstudios/sonusedit/create/GalleryQueryRequestGate14.kt \
@@ -166,13 +166,13 @@ workflows:
           # Version/dependency/signing contracts.
           grep -q 'applicationId = "com.sonusstudios.sonusedit"' app/build.gradle.kts
           grep -q 'versionCode = 20' app/build.gradle.kts
-          grep -q 'versionName = "2.0.1"' app/build.gradle.kts
-          grep -q 'versionName=2.0.1' BUILD_VERSION.txt
+          grep -q 'versionName = "2.0.2"' app/build.gradle.kts
+          grep -q 'versionName=2.0.2' BUILD_VERSION.txt
           grep -q 'versionCode=20' BUILD_VERSION.txt
-          grep -q 'Text("2.0.1"' app/src/main/java/com/sonusstudios/sonusedit/ui/HomeScreen.kt
-          grep -q 'Text("2.0.1"' "$FLOW"
-          grep -q 'Versão 2.0.1' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
-          grep -q '2.0.1 • CODE 20' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
+          grep -q 'Text("2.0.2"' app/src/main/java/com/sonusstudios/sonusedit/ui/HomeScreen.kt
+          grep -q 'Text("2.0.2"' "$FLOW"
+          grep -q 'Versão 2.0.2' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
+          grep -q '2.0.2 • CODE 20' app/src/main/java/com/sonusstudios/sonusedit/ui/AboutScreen.kt
           grep -q 'ManualCaptionsScreen' app/src/main/java/com/sonusstudios/sonusedit/ui/SonusEditApp.kt
           grep -q 'ECHO_TYPOGRAPHY' app/src/main/java/com/sonusstudios/sonusedit/create/CaptionStyles.kt
           # CODE19 inherited filter looks are shared by export and previews; random transitions default to six families.
@@ -365,11 +365,11 @@ workflows:
           test -f app/src/main/java/com/sonusstudios/sonusedit/create/CaptionEtaEstimator13.kt
           test -f app/src/test/java/com/sonusstudios/sonusedit/create/Code27CaptionEtaTest.kt
           # Includes low-memory Gallery, audio-playback and review-screen maintenance guards.
-          python3 scripts/validate_sonus_edit_2_0_1_code20.py
+          python3 scripts/validate_sonus_edit_2_0_2_code20.py
           test -f app/src/test/java/com/sonusstudios/sonusedit/create/Code24LyricPaletteTest.kt
           test -f app/src/main/java/com/sonusstudios/sonusedit/media/PCloudEffectLibrary.kt
 
-          echo "Sonus Edit 2.0.1 / CODE20 static validation passed."
+          echo "Sonus Edit 2.0.2 / CODE20 static validation passed."
 
       - name: Restore original persistent Sonus Edit signer (CODE16 identity)
         script: |
@@ -441,12 +441,12 @@ workflows:
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
           mkdir -p "$CM_BUILD_DIR/artifacts"
-          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.1_CODE20.apk"
-          keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.1_CODE20.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.1_CODE20_SIGNER_SHA256.txt" || true
-          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.1_CODE20.apk" | tee "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.1_CODE20_SHA256.txt"
+          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.2_CODE20.apk"
+          keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.2_CODE20.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.2_CODE20_SIGNER_SHA256.txt" || true
+          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.2_CODE20.apk" | tee "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.0.2_CODE20_SHA256.txt"
     artifacts:
-      - artifacts/SONUS_EDIT_2.0.1_CODE20.apk
-      - artifacts/SONUS_EDIT_2.0.1_CODE20_SHA256.txt
-      - artifacts/SONUS_EDIT_2.0.1_CODE20_SIGNER_SHA256.txt
+      - artifacts/SONUS_EDIT_2.0.2_CODE20.apk
+      - artifacts/SONUS_EDIT_2.0.2_CODE20_SHA256.txt
+      - artifacts/SONUS_EDIT_2.0.2_CODE20_SIGNER_SHA256.txt
       - _sonus_edit/**/app/build/test-results/**
       - _sonus_edit/**/app/build/reports/**
