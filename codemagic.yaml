@@ -18,12 +18,21 @@ workflows:
       - name: Prepare Sonus Edit 2.4 package and secure signer
         script: |
           set -euo pipefail
-          for name in SONUS_API_TOKEN SONUS_KEYSTORE_BASE64 SONUS_KEYSTORE_PASSWORD SONUS_KEY_ALIAS SONUS_KEY_PASSWORD; do
+          required_secrets=(SONUS_API_TOKEN SONUS_KEYSTORE_BASE64 SONUS_KEYSTORE_PASSWORD SONUS_KEY_ALIAS SONUS_KEY_PASSWORD)
+          missing_secrets=()
+          for name in "${required_secrets[@]}"; do
             if [ -z "$(printenv "$name" || true)" ]; then
-              echo "ERROR: Configure $name como Secret no grupo sonus_r2 do Codemagic."
-              exit 23
+              missing_secrets+=("$name")
             fi
           done
+          if [ "${#missing_secrets[@]}" -gt 0 ]; then
+            echo "ERROR: Há Secrets obrigatórios ausentes no grupo sonus_r2 do Codemagic:"
+            printf '  - %s\n' "${missing_secrets[@]}"
+            echo "SONUS_API_TOKEN é o token do Worker Cloudflare da Sonus (catálogo R2 e efeitos já existentes); NÃO é RapidAPI."
+            echo "As quatro variáveis SONUS_KEYSTORE_* / SONUS_KEY_* devem conter a identidade de assinatura original do aplicativo."
+            echo "Cadastre todos os valores como Secret em App settings > Environment variables > sonus_r2. Não envie esses valores por chat nem os coloque no repositório."
+            exit 23
+          fi
           EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_code24"
           PROJECT_DIR=""
           ZIP=""
@@ -37,11 +46,18 @@ workflows:
             SETTINGS="$(find "$EXTRACT_ROOT" -maxdepth 3 -type f -name settings.gradle.kts | head -n 1)"
             test -n "$SETTINGS"
             PROJECT_DIR="$(dirname "$SETTINGS")"
-          elif [ -f "$CM_BUILD_DIR/SonusEdit/settings.gradle.kts" ]; then
-            PROJECT_DIR="$CM_BUILD_DIR/SonusEdit"
           else
-            echo "ERROR: pacote 2.4 ou pasta SonusEdit/ não encontrados."
-            exit 21
+            for candidate in "$CM_BUILD_DIR/SonusEdit/settings.gradle.kts" "$CM_BUILD_DIR/settings.gradle.kts"; do
+              if [ -f "$candidate" ]; then
+                PROJECT_DIR="$(dirname "$candidate")"
+                break
+              fi
+            done
+            if [ -z "$PROJECT_DIR" ]; then
+              echo "ERROR: pacote 2.4, pasta SonusEdit/ ou projeto Gradle na raiz não encontrados."
+              find "$CM_BUILD_DIR" -maxdepth 3 -type f -name settings.gradle.kts -print
+              exit 21
+            fi
           fi
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/BUILD_VERSION.txt"
@@ -53,9 +69,17 @@ workflows:
           KEYSTORE="$SIGN_DIR/sonus-edit-original.jks"
           mkdir -p "$SIGN_DIR" "$CM_BUILD_DIR/artifacts"
           chmod 700 "$SIGN_DIR"
-          python3 -c 'import base64,sys; open(sys.argv[2], "wb").write(base64.b64decode(sys.argv[1]))' "$SONUS_KEYSTORE_BASE64" "$KEYSTORE"
+          python3 - "$KEYSTORE" <<'PYTHON'
+          import base64, os, sys
+          encoded = os.environ["SONUS_KEYSTORE_BASE64"]
+          with open(sys.argv[1], "wb") as output:
+              output.write(base64.b64decode(encoded, validate=False))
+          PYTHON
           chmod 600 "$KEYSTORE"
-          keytool -list -v -keystore "$KEYSTORE" -storepass "$SONUS_KEYSTORE_PASSWORD" -alias "$SONUS_KEY_ALIAS" > "$SIGN_DIR/cert.txt"
+          if ! keytool -list -v -keystore "$KEYSTORE" -storepass "$SONUS_KEYSTORE_PASSWORD" -alias "$SONUS_KEY_ALIAS" > "$SIGN_DIR/cert.txt" 2> "$SIGN_DIR/keytool-error.txt"; then
+            echo "ERROR: Não foi possível abrir o keystore original. Confira o Base64, senha e alias cadastrados como Secrets."
+            exit 34
+          fi
           ACTUAL_FINGERPRINT="$(awk -F': ' '/SHA256:/{print toupper($2); exit}' "$SIGN_DIR/cert.txt" | tr -d '[:space:]')"
           EXPECTED_FINGERPRINT="FF:38:FE:A1:78:58:71:C7:18:9C:18:20:22:3B:E4:50:DF:58:D7:3D:CF:9C:58:B7:CA:2E:5D:F7:E5:01:CB:6F"
           if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
