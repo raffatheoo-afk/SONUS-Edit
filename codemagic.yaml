@@ -18,25 +18,43 @@ workflows:
       - name: Prepare Sonus Edit 2.4 package and secure signer
         script: |
           set -euo pipefail
-          required_secrets=(SONUS_API_TOKEN SONUS_KEYSTORE_BASE64 SONUS_KEYSTORE_PASSWORD SONUS_KEY_ALIAS SONUS_KEY_PASSWORD)
-          missing_secrets=()
-          for name in "${required_secrets[@]}"; do
+          mkdir -p "$CM_BUILD_DIR/artifacts"
+          BUILD_CONFIG="$CM_BUILD_DIR/artifacts/CODE24_BUILD_CONFIGURATION.txt"
+          : > "$BUILD_CONFIG"
+
+          # This token belongs to the existing Cloudflare Worker (R2 catalog/effects),
+          # not RapidAPI. Keep the build moving if absent, but record the runtime limitation.
+          if [ -z "${SONUS_API_TOKEN:-}" ]; then
+            echo "WARNING: SONUS_API_TOKEN ausente. Catálogo R2/efeitos autenticados ficarão indisponíveis neste APK."
+            echo "Cloudflare Worker token: AUSENTE (R2 autenticado indisponível)" >> "$BUILD_CONFIG"
+            export SONUS_API_TOKEN=""
+          else
+            echo "Cloudflare Worker token: configurado" >> "$BUILD_CONFIG"
+          fi
+
+          # A matching original signer is mandatory for an update APK. Without it,
+          # validation/tests and a debug APK can still be produced; signed release is skipped.
+          signing_secrets=(SONUS_KEYSTORE_BASE64 SONUS_KEYSTORE_PASSWORD SONUS_KEY_ALIAS SONUS_KEY_PASSWORD)
+          missing_signing=()
+          for name in "${signing_secrets[@]}"; do
             if [ -z "$(printenv "$name" || true)" ]; then
-              missing_secrets+=("$name")
+              missing_signing+=("$name")
             fi
           done
-          if [ "${#missing_secrets[@]}" -gt 0 ]; then
-            echo "ERROR: Há Secrets obrigatórios ausentes no grupo sonus_r2 do Codemagic:"
-            printf '  - %s\n' "${missing_secrets[@]}"
-            echo "SONUS_API_TOKEN é o token do Worker Cloudflare da Sonus (catálogo R2 e efeitos já existentes); NÃO é RapidAPI."
-            echo "As quatro variáveis SONUS_KEYSTORE_* / SONUS_KEY_* devem conter a identidade de assinatura original do aplicativo."
-            echo "Cadastre todos os valores como Secret em App settings > Environment variables > sonus_r2. Não envie esses valores por chat nem os coloque no repositório."
-            exit 23
+          if [ "${#missing_signing[@]}" -eq 0 ]; then
+            export SONUS_SIGNING_READY=true
+            echo "Original signing identity: configurada" >> "$BUILD_CONFIG"
+          else
+            export SONUS_SIGNING_READY=false
+            echo "WARNING: faltam Secrets da assinatura original: ${missing_signing[*]}"
+            echo "Original signing identity: AUSENTE (somente APK debug; release assinado será pulado)" >> "$BUILD_CONFIG"
+            echo "ATENÇÃO: APK debug usa assinatura de desenvolvimento e não atualiza a instalação 2.3 existente."
           fi
+          echo "Signed release eligible: $SONUS_SIGNING_READY" >> "$BUILD_CONFIG"
           EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_code24"
           PROJECT_DIR=""
           ZIP=""
-          for candidate in "$CM_BUILD_DIR/SonusEdit_2.4_CODE24_FINAL.zip" "$CM_BUILD_DIR/SonusEdit_2.4_CODE24.zip"; do
+          for candidate in "$CM_BUILD_DIR/SonusEdit_2.4_CODE24_BUILD_FIX2.zip" "$CM_BUILD_DIR/SonusEdit_2.4_CODE24_FINAL.zip" "$CM_BUILD_DIR/SonusEdit_2.4_CODE24.zip"; do
             if [ -f "$candidate" ]; then ZIP="$candidate"; break; fi
           done
           if [ -n "$ZIP" ]; then
@@ -65,33 +83,38 @@ workflows:
           grep -qx 'versionCode=24' "$PROJECT_DIR/BUILD_VERSION.txt"
           grep -q 'versionName = "2.4"' "$PROJECT_DIR/app/build.gradle.kts"
           grep -q 'versionCode = 24' "$PROJECT_DIR/app/build.gradle.kts"
-          SIGN_DIR="$HOME/.sonus-edit-signing-v1"
-          KEYSTORE="$SIGN_DIR/sonus-edit-original.jks"
-          mkdir -p "$SIGN_DIR" "$CM_BUILD_DIR/artifacts"
-          chmod 700 "$SIGN_DIR"
-          python3 - "$KEYSTORE" <<'PYTHON'
+          if [ "$SONUS_SIGNING_READY" = "true" ]; then
+            SIGN_DIR="$HOME/.sonus-edit-signing-v1"
+            KEYSTORE="$SIGN_DIR/sonus-edit-original.jks"
+            mkdir -p "$SIGN_DIR"
+            chmod 700 "$SIGN_DIR"
+            python3 - "$KEYSTORE" <<'PYTHON'
           import base64, os, sys
-          encoded = os.environ["SONUS_KEYSTORE_BASE64"]
+          encoded = os.environ["SONUS_KEYSTORE_BASE64"].strip()
           with open(sys.argv[1], "wb") as output:
-              output.write(base64.b64decode(encoded, validate=False))
+              output.write(base64.b64decode(encoded, validate=True))
           PYTHON
-          chmod 600 "$KEYSTORE"
-          if ! keytool -list -v -keystore "$KEYSTORE" -storepass "$SONUS_KEYSTORE_PASSWORD" -alias "$SONUS_KEY_ALIAS" > "$SIGN_DIR/cert.txt" 2> "$SIGN_DIR/keytool-error.txt"; then
-            echo "ERROR: Não foi possível abrir o keystore original. Confira o Base64, senha e alias cadastrados como Secrets."
-            exit 34
+            chmod 600 "$KEYSTORE"
+            if ! keytool -list -v -keystore "$KEYSTORE" -storepass "$SONUS_KEYSTORE_PASSWORD" -alias "$SONUS_KEY_ALIAS" > "$SIGN_DIR/cert.txt" 2> "$SIGN_DIR/keytool-error.txt"; then
+              echo "ERROR: Não foi possível abrir o keystore original. Confira Base64, senha e alias nos Secrets."
+              exit 34
+            fi
+            ACTUAL_FINGERPRINT="$(awk -F': ' '/SHA256:/{print toupper($2); exit}' "$SIGN_DIR/cert.txt" | tr -d '[:space:]')"
+            EXPECTED_FINGERPRINT="FF:38:FE:A1:78:58:71:C7:18:9C:18:20:22:3B:E4:50:DF:58:D7:3D:CF:9C:58:B7:CA:2E:5D:F7:E5:01:CB:6F"
+            if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+              echo "ERROR: keystore não corresponde ao certificado original; build release cancelado para preservar a assinatura."
+              exit 33
+            fi
+            echo "SONUS_KEYSTORE_PATH=$KEYSTORE" >> "$CM_ENV"
+            echo "SONUS_KEYSTORE_PASSWORD=$SONUS_KEYSTORE_PASSWORD" >> "$CM_ENV"
+            echo "SONUS_KEY_ALIAS=$SONUS_KEY_ALIAS" >> "$CM_ENV"
+            echo "SONUS_KEY_PASSWORD=$SONUS_KEY_PASSWORD" >> "$CM_ENV"
+            echo "SHA256: $ACTUAL_FINGERPRINT" > "$CM_BUILD_DIR/artifacts/KEY_SHA256.txt"
+          else
+            echo "Original signer not configured; debug build only. No release signing performed." > "$CM_BUILD_DIR/artifacts/KEY_SHA256.txt"
           fi
-          ACTUAL_FINGERPRINT="$(awk -F': ' '/SHA256:/{print toupper($2); exit}' "$SIGN_DIR/cert.txt" | tr -d '[:space:]')"
-          EXPECTED_FINGERPRINT="FF:38:FE:A1:78:58:71:C7:18:9C:18:20:22:3B:E4:50:DF:58:D7:3D:CF:9C:58:B7:CA:2E:5D:F7:E5:01:CB:6F"
-          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
-            echo "ERROR: keystore não corresponde ao certificado original; build cancelado para preservar a identidade de assinatura."
-            exit 33
-          fi
-          echo "SONUS_KEYSTORE_PATH=$KEYSTORE" >> "$CM_ENV"
-          echo "SONUS_KEYSTORE_PASSWORD=$SONUS_KEYSTORE_PASSWORD" >> "$CM_ENV"
-          echo "SONUS_KEY_ALIAS=$SONUS_KEY_ALIAS" >> "$CM_ENV"
-          echo "SONUS_KEY_PASSWORD=$SONUS_KEY_PASSWORD" >> "$CM_ENV"
+          echo "SONUS_SIGNING_READY=$SONUS_SIGNING_READY" >> "$CM_ENV"
           echo "SONUS_EDIT_PROJECT_DIR=$PROJECT_DIR" >> "$CM_ENV"
-          printf 'SHA256: %s\n' "$ACTUAL_FINGERPRINT" > "$CM_BUILD_DIR/artifacts/KEY_SHA256.txt"
 
       - name: Install Gradle 8.13
         script: |
@@ -137,6 +160,12 @@ workflows:
       - name: Build signed release APK
         script: |
           set -euo pipefail
+          mkdir -p "$CM_BUILD_DIR/artifacts"
+          if [ "${SONUS_SIGNING_READY:-false}" != "true" ]; then
+            echo "SKIP: APK release assinado não será gerado sem a identidade de assinatura original."
+            echo "Release ignorado: configure os quatro Secrets SONUS_KEYSTORE_* / SONUS_KEY_* com a identidade original para gerar APK de atualização." > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_STATUS.txt"
+            exit 0
+          fi
           cd "$SONUS_EDIT_PROJECT_DIR"
           "$GRADLE_CM" --no-daemon --stacktrace :app:assembleRelease
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n 1)"
@@ -145,6 +174,8 @@ workflows:
           keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_SIGNER_SHA256.txt"
           shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_SHA256.txt"
     artifacts:
+      - artifacts/CODE24_BUILD_CONFIGURATION.txt
+      - artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_STATUS.txt
       - artifacts/SONUS_EDIT_2.4_CODE24_DEBUG.apk
       - artifacts/SONUS_EDIT_2.4_CODE24_DEBUG_SHA256.txt
       - artifacts/SONUS_EDIT_2.4_CODE24_RELEASE.apk
