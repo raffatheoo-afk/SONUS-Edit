@@ -200,14 +200,39 @@ workflows:
             echo "ERROR: apksigner não encontrado; não é possível validar o certificado do APK Release."
             exit 41
           fi
-          SIGNATURE_REPORT="$($APKSIGNER verify --verbose --print-certs "$APK")"
-          printf '%s\n' "$SIGNATURE_REPORT" > "$CM_BUILD_DIR/artifacts/CODE25_APKSIGNER_REPORT.txt"
-          ACTUAL_APK_FINGERPRINT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print toupper($2); exit}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
+          SIGNATURE_REPORT="$CM_BUILD_DIR/artifacts/CODE25_APKSIGNER_REPORT.txt"
+          # Capture BOTH stdout and stderr. Some Android Build Tools releases write
+          # verification diagnostics to stderr; command substitution without 2>&1
+          # previously produced an empty report and a false "AUSENTE" fingerprint.
+          if ! "$APKSIGNER" verify --verbose --print-certs "$APK" > "$SIGNATURE_REPORT" 2>&1; then
+            echo "ERROR: apksigner não conseguiu validar o APK Release. Relatório:"
+            cat "$SIGNATURE_REPORT"
+            exit 41
+          fi
           EXPECTED_APK_FINGERPRINT="$(printf '%s' "$SONUS_SIGNER_FINGERPRINT" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
-          echo "APK signer SHA-256 (obtido): ${ACTUAL_APK_FINGERPRINT:-AUSENTE}"
-          echo "APK signer SHA-256 (esperado): $EXPECTED_APK_FINGERPRINT"
-          if [ -z "$ACTUAL_APK_FINGERPRINT" ] || [ "$ACTUAL_APK_FINGERPRINT" != "$EXPECTED_APK_FINGERPRINT" ]; then
-            echo "ERROR: o APK Release não foi assinado com o certificado original SONUS EDIT. Artefato rejeitado."
+          set +e
+          python3 scripts/verify_code25_apk_signer.py "$SIGNATURE_REPORT" "$EXPECTED_APK_FINGERPRINT"
+          SIGNER_VERIFY_STATUS=$?
+          set -e
+          if [ "$SIGNER_VERIFY_STATUS" -eq 2 ]; then
+            # Secondary extraction path for JAR/v1 certificate metadata. This does
+            # not override a real mismatch; it only handles an unparseable apksigner report.
+            KEYTOOL_REPORT="$CM_BUILD_DIR/artifacts/CODE25_KEYTOOL_APK_REPORT.txt"
+            if keytool -printcert -jarfile "$APK" > "$KEYTOOL_REPORT" 2>&1; then
+              set +e
+              python3 scripts/verify_code25_apk_signer.py "$SIGNATURE_REPORT" "$EXPECTED_APK_FINGERPRINT" "$KEYTOOL_REPORT"
+              SIGNER_VERIFY_STATUS=$?
+              set -e
+            fi
+          fi
+          if [ "$SIGNER_VERIFY_STATUS" -ne 0 ]; then
+            echo "ERROR: verificação do certificado do APK Release falhou (status $SIGNER_VERIFY_STATUS). APK não será publicado."
+            echo "--- apksigner report ---"
+            cat "$SIGNATURE_REPORT"
+            if [ -f "$CM_BUILD_DIR/artifacts/CODE25_KEYTOOL_APK_REPORT.txt" ]; then
+              echo "--- keytool fallback report ---"
+              cat "$CM_BUILD_DIR/artifacts/CODE25_KEYTOOL_APK_REPORT.txt"
+            fi
             exit 42
           fi
           ZIPALIGN="$(dirname "$APKSIGNER")/zipalign"
@@ -235,6 +260,7 @@ workflows:
       - artifacts/CODE25_BUILD_CONFIGURATION.txt
       - artifacts/CODE25_GRADLE_SIGNING_REPORT.txt
       - artifacts/CODE25_APKSIGNER_REPORT.txt
+      - artifacts/CODE25_KEYTOOL_APK_REPORT.txt
       - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk
       - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG_SHA256.txt
       - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk
