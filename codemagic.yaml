@@ -1,264 +1,194 @@
 workflows:
-  sonus-edit-2-4-code24:
-    name: Sonus Edit 2.4 CODE24
+  sonus-edit-2-5-code25:
+    name: SONUS EDIT 2.5 CODE25
     max_build_duration: 90
     instance_type: mac_mini_m2
     environment:
+      # Uses the original JKS already uploaded to Codemagic Team settings.
+      # Codemagic exposes CM_KEYSTORE_PATH, CM_KEYSTORE_PASSWORD, CM_KEY_ALIAS and CM_KEY_PASSWORD.
+      android_signing:
+        - sonus_edit_original
       groups:
-      - sonus_r2
+        - sonus_r2
       vars:
         CM_CLONE_DEPTH: 1
         CM_CLONE_UNSHALLOW: 'false'
         java: 17
     cache:
       cache_paths:
-      - $HOME/.gradle/caches
-      - $HOME/.gradle/codemagic
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/codemagic
     scripts:
-    - name: Prepare Sonus Edit 2.4 package and secure signer
-      script: |
-        set -Eeuo pipefail
+      - name: Prepare SONUS EDIT 2.5 package and validate original signer
+        script: |
+          set -Eeuo pipefail
+          : "${CM_BUILD_DIR:?Codemagic não definiu CM_BUILD_DIR}"
+          : "${CM_ENV:?Codemagic não definiu CM_ENV}"
+          mkdir -p "$CM_BUILD_DIR/artifacts"
+          BUILD_CONFIG="$CM_BUILD_DIR/artifacts/CODE25_BUILD_CONFIGURATION.txt"
+          : > "$BUILD_CONFIG"
+          log() { printf '%s\n' "$1"; }
 
-        : "${CM_BUILD_DIR:?Codemagic não definiu CM_BUILD_DIR}"
-        : "${CM_ENV:?Codemagic não definiu CM_ENV}"
-        mkdir -p "$CM_BUILD_DIR/artifacts"
-        BUILD_CONFIG="$CM_BUILD_DIR/artifacts/CODE24_BUILD_CONFIGURATION.txt"
-        : > "$BUILD_CONFIG"
-        log() { printf '%s\n' "$1"; }
-
-        log "[CODE24 1/5] Verificando configuração do Worker e assinatura..."
-        if [ -z "${SONUS_API_TOKEN:-}" ]; then
-          log "WARNING: SONUS_API_TOKEN ausente. Recursos autenticados do catálogo R2/efeitos ficarão indisponíveis neste build."
-          printf '%s\n' "Cloudflare Worker token: AUSENTE" >> "$BUILD_CONFIG"
-        else
-          printf '%s\n' "Cloudflare Worker token: configurado" >> "$BUILD_CONFIG"
-        fi
-
-        MISSING_SIGNING=""
-        for SECRET_NAME in SONUS_KEYSTORE_BASE64 SONUS_KEYSTORE_PASSWORD SONUS_KEY_ALIAS SONUS_KEY_PASSWORD; do
-          SECRET_VALUE="$(printenv "$SECRET_NAME" 2>/dev/null || true)"
-          if [ -z "$SECRET_VALUE" ]; then
-            if [ -n "$MISSING_SIGNING" ]; then MISSING_SIGNING="$MISSING_SIGNING $SECRET_NAME"; else MISSING_SIGNING="$SECRET_NAME"; fi
-          fi
-        done
-
-        if [ -z "$MISSING_SIGNING" ]; then
-          SONUS_SIGNING_READY=true
-          printf '%s\n' "Original signing identity: configured" >> "$BUILD_CONFIG"
-        else
-          SONUS_SIGNING_READY=false
-          log "WARNING: secrets da assinatura original ausentes: $MISSING_SIGNING"
-          log "Será gerado apenas APK Debug. O APK Debug NÃO atualiza a instalação 2.3 existente."
-          printf '%s\n' "Original signing identity: AUSENTE (debug only)" >> "$BUILD_CONFIG"
-        fi
-        printf 'Signed release eligible: %s\n' "$SONUS_SIGNING_READY" >> "$BUILD_CONFIG"
-
-        log "[CODE24 2/5] Localizando o pacote correto..."
-        EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_code24"
-        PROJECT_DIR=""
-        SELECTED_ARCHIVE=""
-
-        validate_project() {
-          CHECK_DIR="$1"
-          if [ ! -f "$CHECK_DIR/settings.gradle.kts" ]; then
-            log "  Rejeitado: settings.gradle.kts ausente em $CHECK_DIR"
-            return 1
-          fi
-          if [ ! -f "$CHECK_DIR/app/build.gradle.kts" ]; then
-            log "  Rejeitado: app/build.gradle.kts ausente em $CHECK_DIR"
-            return 1
-          fi
-          if [ ! -f "$CHECK_DIR/BUILD_VERSION.txt" ]; then
-            log "  Rejeitado: BUILD_VERSION.txt ausente em $CHECK_DIR (não é o pacote CODE24 esperado)"
-            return 1
-          fi
-          if ! grep -Fqx 'versionName=2.4' "$CHECK_DIR/BUILD_VERSION.txt"; then
-            log "  Rejeitado: BUILD_VERSION.txt não declara versionName=2.4 em $CHECK_DIR"
-            return 1
-          fi
-          if ! grep -Fqx 'versionCode=24' "$CHECK_DIR/BUILD_VERSION.txt"; then
-            log "  Rejeitado: BUILD_VERSION.txt não declara versionCode=24 em $CHECK_DIR"
-            return 1
-          fi
-          if ! grep -Fq 'versionName = "2.4"' "$CHECK_DIR/app/build.gradle.kts"; then
-            log "  Rejeitado: app/build.gradle.kts não declara versionName 2.4 em $CHECK_DIR"
-            return 1
-          fi
-          if ! grep -Fq 'versionCode = 24' "$CHECK_DIR/app/build.gradle.kts"; then
-            log "  Rejeitado: app/build.gradle.kts não declara versionCode 24 em $CHECK_DIR"
-            return 1
-          fi
-          if [ ! -f "$CHECK_DIR/scripts/validate_sonus_edit_2_4_code24.py" ]; then
-            log "  Rejeitado: validador CODE24 ausente em $CHECK_DIR/scripts"
-            return 1
-          fi
-          return 0
-        }
-
-        # IMPORTANT: This repository's canonical upload name is SonusEdit.zip.
-        # The previous workflow forgot this name and silently fell back to the stale Gradle
-        # files at the repository root, which do not carry BUILD_VERSION.txt. Prefer the
-        # canonical archive first, then the versioned alternatives.
-        for CANDIDATE in \
-          "$CM_BUILD_DIR/SonusEdit.zip" \
-          "$CM_BUILD_DIR/SonusEdit_2.4_CODE24_BUILD_FIX3.zip" \
-          "$CM_BUILD_DIR/SonusEdit_2.4_CODE24_BUILD_FIX2.zip" \
-          "$CM_BUILD_DIR/SonusEdit_2.4_CODE24_FINAL.zip" \
-          "$CM_BUILD_DIR/SonusEdit_2.4_CODE24.zip"; do
-          if [ -f "$CANDIDATE" ]; then
-            log "Encontrado pacote: $(basename "$CANDIDATE")"
-            if ! unzip -tq "$CANDIDATE" >/dev/null 2>&1; then
-              log "  Rejeitado: arquivo ZIP inválido."
-              continue
+          log "[CODE25 1/5] Verificando a identidade de assinatura original..."
+          for REQUIRED in CM_KEYSTORE_PATH CM_KEYSTORE_PASSWORD CM_KEY_ALIAS CM_KEY_PASSWORD; do
+            if [ -z "$(printenv "$REQUIRED" 2>/dev/null || true)" ]; then
+              log "ERROR: Codemagic não forneceu $REQUIRED. Confira environment.android_signing: sonus_edit_original."
+              exit 31
             fi
-            rm -rf "$EXTRACT_ROOT"
-            mkdir -p "$EXTRACT_ROOT"
-            if ! unzip -q "$CANDIDATE" -d "$EXTRACT_ROOT"; then
-              log "  Rejeitado: não foi possível extrair o pacote."
-              continue
-            fi
-            SETTINGS_FILE="$(find "$EXTRACT_ROOT" -maxdepth 5 -type f -name settings.gradle.kts -not -path '*/.gradle/*' | head -n 1 || true)"
-            if [ -z "$SETTINGS_FILE" ]; then
-              log "  Rejeitado: nenhum settings.gradle.kts encontrado dentro do ZIP."
-              continue
-            fi
-            CANDIDATE_PROJECT="$(dirname "$SETTINGS_FILE")"
-            if validate_project "$CANDIDATE_PROJECT"; then
-              PROJECT_DIR="$CANDIDATE_PROJECT"
-              SELECTED_ARCHIVE="$CANDIDATE"
-              break
-            fi
+          done
+          if [ ! -f "$CM_KEYSTORE_PATH" ]; then
+            log "ERROR: o caminho CM_KEYSTORE_PATH não aponta para um arquivo existente."
+            exit 32
           fi
-        done
+          SIGN_DIR="$HOME/.sonus-edit-signing-code25"
+          mkdir -p "$SIGN_DIR"
+          chmod 700 "$SIGN_DIR"
+          if ! keytool -list -v -keystore "$CM_KEYSTORE_PATH" -storepass "$CM_KEYSTORE_PASSWORD" -alias "$CM_KEY_ALIAS" > "$SIGN_DIR/certificate.txt" 2> "$SIGN_DIR/keytool-error.txt"; then
+            log "ERROR: não foi possível abrir o keystore original com os dados fornecidos pelo Codemagic."
+            exit 33
+          fi
+          ACTUAL_FINGERPRINT="$(awk -F': ' '/SHA256:/{print toupper($2); exit}' "$SIGN_DIR/certificate.txt" | tr -d '[:space:]')"
+          EXPECTED_FINGERPRINT="FF:38:FE:A1:78:58:71:C7:18:9C:18:20:22:3B:E4:50:DF:58:D7:3D:CF:9C:58:B7:CA:2E:5D:F7:E5:01:CB:6F"
+          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+            log "ERROR: o certificado cadastrado não corresponde à identidade original do SONUS EDIT. Release bloqueado."
+            exit 34
+          fi
+          printf 'Original signer SHA-256: %s\n' "$ACTUAL_FINGERPRINT" >> "$BUILD_CONFIG"
+          printf 'Codemagic Android signing reference: sonus_edit_original\n' >> "$BUILD_CONFIG"
+          if [ -z "${SONUS_API_TOKEN:-}" ]; then
+            log "WARNING: SONUS_API_TOKEN ausente. Recursos autenticados do catálogo R2/efeitos poderão ficar indisponíveis."
+            printf 'Cloudflare Worker token: AUSENTE\n' >> "$BUILD_CONFIG"
+          else
+            printf 'Cloudflare Worker token: configurado\n' >> "$BUILD_CONFIG"
+          fi
 
-        # Fallback is permitted only when the checked-out Gradle project itself is CODE24.
-        # This prevents the old repository-root project from being built by mistake.
-        if [ -z "$PROJECT_DIR" ]; then
-          log "Nenhum ZIP candidato continha uma base CODE24 válida; verificando o checkout direto..."
-          for SETTINGS_FILE in \
-            "$CM_BUILD_DIR/SonusEdit/settings.gradle.kts" \
-            "$CM_BUILD_DIR/settings.gradle.kts"; do
-            if [ -f "$SETTINGS_FILE" ]; then
+          log "[CODE25 2/5] Localizando e validando o pacote CODE25..."
+          EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_code25"
+          PROJECT_DIR=""
+          SELECTED_ARCHIVE=""
+          validate_project() {
+            local check_dir="$1"
+            [ -f "$check_dir/settings.gradle.kts" ] || return 1
+            [ -f "$check_dir/app/build.gradle.kts" ] || return 1
+            [ -f "$check_dir/BUILD_VERSION.txt" ] || return 1
+            grep -Fqx 'versionName=2.5' "$check_dir/BUILD_VERSION.txt" || return 1
+            grep -Fqx 'versionCode=25' "$check_dir/BUILD_VERSION.txt" || return 1
+            grep -Fq 'versionName = "2.5"' "$check_dir/app/build.gradle.kts" || return 1
+            grep -Fq 'versionCode = 25' "$check_dir/app/build.gradle.kts" || return 1
+            [ -f "$check_dir/scripts/validate_sonus_edit_2_5_code25.py" ] || return 1
+            return 0
+          }
+          for CANDIDATE in \
+            "$CM_BUILD_DIR/SonusEdit.zip" \
+            "$CM_BUILD_DIR/SonusEdit_2.5_CODE25_FINAL.zip" \
+            "$CM_BUILD_DIR/SonusEdit_2.5_CODE25.zip"; do
+            if [ -f "$CANDIDATE" ]; then
+              log "Pacote encontrado: $(basename "$CANDIDATE")"
+              if ! unzip -tq "$CANDIDATE" >/dev/null 2>&1; then
+                log "Pacote rejeitado: integridade ZIP inválida."
+                continue
+              fi
+              rm -rf "$EXTRACT_ROOT"
+              mkdir -p "$EXTRACT_ROOT"
+              if ! unzip -q "$CANDIDATE" -d "$EXTRACT_ROOT"; then
+                log "Pacote rejeitado: falha ao extrair ZIP."
+                continue
+              fi
+              SETTINGS_FILE="$(find "$EXTRACT_ROOT" -maxdepth 5 -type f -name settings.gradle.kts -not -path '*/.gradle/*' | head -n 1 || true)"
+              [ -n "$SETTINGS_FILE" ] || continue
               CANDIDATE_PROJECT="$(dirname "$SETTINGS_FILE")"
               if validate_project "$CANDIDATE_PROJECT"; then
                 PROJECT_DIR="$CANDIDATE_PROJECT"
+                SELECTED_ARCHIVE="$CANDIDATE"
                 break
               fi
+              log "Pacote rejeitado: estrutura ou versão diferente de 2.5/CODE25."
             fi
           done
-        fi
-
-        if [ -z "$PROJECT_DIR" ]; then
-          log "ERROR: não foi encontrada uma base SONUS EDIT 2.4 / CODE24 válida."
-          log "A raiz deste repositório possui arquivos Gradle próprios; o workflow exige o projeto completo em SonusEdit.zip."
-          log "Substitua o arquivo SonusEdit.zip no GitHub pelo pacote CODE24 entregue e mantenha este codemagic.yaml na raiz."
-          find "$CM_BUILD_DIR" -maxdepth 3 -type f \( -name settings.gradle.kts -o -name BUILD_VERSION.txt -o -name 'SonusEdit*.zip' \) -print | head -n 80 || true
-          exit 21
-        fi
-
-        log "[CODE24 3/5] Pacote selecionado e versão validada."
-        log "Projeto Gradle selecionado: $PROJECT_DIR"
-        printf 'Source archive: %s\nProject directory: %s\n' "${SELECTED_ARCHIVE:-checkout direto}" "$PROJECT_DIR" >> "$BUILD_CONFIG"
-
-        if [ "$SONUS_SIGNING_READY" = "true" ]; then
-          log "[CODE24 4/5] Restaurando e verificando a identidade de assinatura original..."
-          SIGN_DIR="$HOME/.sonus-edit-signing-v1"
-          KEYSTORE="$SIGN_DIR/sonus-edit-original.jks"
-          mkdir -p "$SIGN_DIR"
-          chmod 700 "$SIGN_DIR"
-          python3 - "$KEYSTORE" <<'PYTHON'
-        import base64, os, sys
-        encoded = os.environ["SONUS_KEYSTORE_BASE64"].strip()
-        with open(sys.argv[1], "wb") as output:
-            output.write(base64.b64decode(encoded, validate=True))
-        PYTHON
-          chmod 600 "$KEYSTORE"
-          if ! keytool -list -v -keystore "$KEYSTORE" -storepass "$SONUS_KEYSTORE_PASSWORD" -alias "$SONUS_KEY_ALIAS" > "$SIGN_DIR/cert.txt" 2> "$SIGN_DIR/keytool-error.txt"; then
-            log "ERROR: o keystore não abriu. Confira Base64, senha e alias nos Secrets."
-            exit 34
+          if [ -z "$PROJECT_DIR" ]; then
+            log "ERROR: nenhum SonusEdit.zip CODE25 válido foi encontrado. Atualize o arquivo canônico no GitHub."
+            find "$CM_BUILD_DIR" -maxdepth 3 -type f \( -name settings.gradle.kts -o -name BUILD_VERSION.txt -o -name 'SonusEdit*.zip' \) -print | head -n 80 || true
+            exit 35
           fi
-          ACTUAL_FINGERPRINT="$(awk -F': ' '/SHA256:/{print toupper($2); exit}' "$SIGN_DIR/cert.txt" | tr -d '[:space:]')"
-          EXPECTED_FINGERPRINT="FF:38:FE:A1:78:58:71:C7:18:9C:18:20:22:3B:E4:50:DF:58:D7:3D:CF:9C:58:B7:CA:2E:5D:F7:E5:01:CB:6F"
-          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
-            log "ERROR: o keystore não corresponde ao certificado original. Release bloqueado para preservar a identidade."
-            exit 33
-          fi
-          {
-            printf 'SONUS_KEYSTORE_PATH=%s\n' "$KEYSTORE"
-            printf 'SONUS_KEYSTORE_PASSWORD=%s\n' "$SONUS_KEYSTORE_PASSWORD"
-            printf 'SONUS_KEY_ALIAS=%s\n' "$SONUS_KEY_ALIAS"
-            printf 'SONUS_KEY_PASSWORD=%s\n' "$SONUS_KEY_PASSWORD"
-          } >> "$CM_ENV"
-          printf 'SHA256: %s\n' "$ACTUAL_FINGERPRINT" > "$CM_BUILD_DIR/artifacts/KEY_SHA256.txt"
-          log "Identidade original validada pelo fingerprint esperado."
-        else
-          log "[CODE24 4/5] Secrets de assinatura ausentes; release será pulado, debug permanece habilitado."
-          printf '%s\n' "Original signer not configured; debug build only." > "$CM_BUILD_DIR/artifacts/KEY_SHA256.txt"
-        fi
+          printf 'Selected source package: %s\n' "$(basename "$SELECTED_ARCHIVE")" >> "$BUILD_CONFIG"
+          printf 'Project directory: %s\n' "$PROJECT_DIR" >> "$BUILD_CONFIG"
+          printf 'SONUS_EDIT_PROJECT_DIR=%s\n' "$PROJECT_DIR" >> "$CM_ENV"
+          printf 'SONUS_SIGNER_FINGERPRINT=%s\n' "$ACTUAL_FINGERPRINT" >> "$CM_ENV"
+          log "[CODE25 3/5] Projeto CODE25 e identidade de assinatura original validados."
 
-        printf 'SONUS_SIGNING_READY=%s\n' "$SONUS_SIGNING_READY" >> "$CM_ENV"
-        printf 'SONUS_EDIT_PROJECT_DIR=%s\n' "$PROJECT_DIR" >> "$CM_ENV"
-        log "[CODE24 5/5] Preparação concluída. Próximo passo: Gradle 8.13 + validações CODE24."
-    - name: Install Gradle 8.13
-      script: |
-        set -euo pipefail
-        GRADLE_VERSION=8.13
-        GRADLE_HOME_CM="$HOME/.gradle/codemagic/gradle-$GRADLE_VERSION"
-        if [ ! -x "$GRADLE_HOME_CM/bin/gradle" ]; then
-          mkdir -p "$HOME/.gradle/codemagic"
-          curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "/tmp/gradle-${GRADLE_VERSION}.zip"
-          unzip -q "/tmp/gradle-${GRADLE_VERSION}.zip" -d "$HOME/.gradle/codemagic"
-        fi
-        echo "GRADLE_CM=$GRADLE_HOME_CM/bin/gradle" >> "$CM_ENV"
-        "$GRADLE_HOME_CM/bin/gradle" --version
-    - name: Static validation CODE24
-      script: |
-        set -euo pipefail
-        cd "$SONUS_EDIT_PROJECT_DIR"
-        python3 scripts/validate_sonus_edit_2_4_code24.py
-    - name: Compile Kotlin
-      script: |
-        set -euo pipefail
-        cd "$SONUS_EDIT_PROJECT_DIR"
-        "$GRADLE_CM" --no-daemon --stacktrace :app:compileDebugKotlin
-    - name: Unit tests
-      script: |
-        set -euo pipefail
-        cd "$SONUS_EDIT_PROJECT_DIR"
-        "$GRADLE_CM" --no-daemon --stacktrace :app:testDebugUnitTest
-    - name: Build debug APK
-      script: |
-        set -euo pipefail
-        cd "$SONUS_EDIT_PROJECT_DIR"
-        "$GRADLE_CM" --no-daemon --stacktrace :app:assembleDebug
-        APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
-        test -n "$APK"
-        cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_DEBUG.apk"
-        shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_DEBUG.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_DEBUG_SHA256.txt"
-    - name: Build signed release APK
-      script: |
-        set -euo pipefail
-        mkdir -p "$CM_BUILD_DIR/artifacts"
-        if [ "${SONUS_SIGNING_READY:-false}" != "true" ]; then
-          echo "SKIP: APK release assinado não será gerado sem a identidade de assinatura original."
-          echo "Release ignorado: configure os quatro Secrets SONUS_KEYSTORE_* / SONUS_KEY_* com a identidade original para gerar APK de atualização." > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_STATUS.txt"
-          exit 0
-        fi
-        cd "$SONUS_EDIT_PROJECT_DIR"
-        "$GRADLE_CM" --no-daemon --stacktrace :app:assembleRelease
-        APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n 1)"
-        test -n "$APK"
-        cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE.apk"
-        keytool -printcert -jarfile "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE.apk" | sed -n '/SHA256:/p' > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_SIGNER_SHA256.txt"
-        shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_SHA256.txt"
+      - name: Install Gradle 8.13
+        script: |
+          set -euo pipefail
+          GRADLE_VERSION=8.13
+          GRADLE_HOME_CM="$HOME/.gradle/codemagic/gradle-$GRADLE_VERSION"
+          if [ ! -x "$GRADLE_HOME_CM/bin/gradle" ]; then
+            mkdir -p "$HOME/.gradle/codemagic"
+            curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "/tmp/gradle-${GRADLE_VERSION}.zip"
+            unzip -q "/tmp/gradle-${GRADLE_VERSION}.zip" -d "$HOME/.gradle/codemagic"
+          fi
+          printf 'GRADLE_CM=%s\n' "$GRADLE_HOME_CM/bin/gradle" >> "$CM_ENV"
+          "$GRADLE_HOME_CM/bin/gradle" --version
+
+      - name: Static validation CODE25
+        script: |
+          set -euo pipefail
+          cd "$SONUS_EDIT_PROJECT_DIR"
+          python3 scripts/validate_sonus_edit_2_5_code25.py
+
+      - name: Compile Kotlin
+        script: |
+          set -euo pipefail
+          cd "$SONUS_EDIT_PROJECT_DIR"
+          "$GRADLE_CM" --no-daemon --stacktrace :app:compileDebugKotlin
+
+      - name: Unit tests
+        script: |
+          set -euo pipefail
+          cd "$SONUS_EDIT_PROJECT_DIR"
+          "$GRADLE_CM" --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Build debug APK
+        script: |
+          set -euo pipefail
+          cd "$SONUS_EDIT_PROJECT_DIR"
+          "$GRADLE_CM" --no-daemon --stacktrace :app:assembleDebug
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk"
+          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_DEBUG_SHA256.txt"
+
+      - name: Build and verify signed release APK
+        script: |
+          set -euo pipefail
+          cd "$SONUS_EDIT_PROJECT_DIR"
+          "$GRADLE_CM" --no-daemon --stacktrace :app:assembleRelease
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          APKSIGNER="$(command -v apksigner || true)"
+          if [ -z "$APKSIGNER" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | tail -n 1 || true)"
+          fi
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "ERROR: apksigner não encontrado; não é possível validar o certificado do APK Release."
+            exit 41
+          fi
+          SIGNATURE_REPORT="$("$APKSIGNER" verify --print-certs "$APK")"
+          ACTUAL_APK_FINGERPRINT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print toupper($2); exit}' | tr -d ':[:space:]')"
+          EXPECTED_APK_FINGERPRINT="$(printf '%s' "$SONUS_SIGNER_FINGERPRINT" | tr -d ':[:space:]')"
+          if [ -z "$ACTUAL_APK_FINGERPRINT" ] || [ "$ACTUAL_APK_FINGERPRINT" != "$EXPECTED_APK_FINGERPRINT" ]; then
+            echo "ERROR: o APK Release não foi assinado com o certificado original SONUS EDIT. Artefato rejeitado."
+            exit 42
+          fi
+          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk"
+          printf 'APK signer SHA-256: %s\n' "$SONUS_SIGNER_FINGERPRINT" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SIGNER_SHA256.txt"
+          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SHA256.txt"
+          echo "APK Release assinado e certificado original conferido."
     artifacts:
-    - artifacts/CODE24_BUILD_CONFIGURATION.txt
-    - artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_STATUS.txt
-    - artifacts/SONUS_EDIT_2.4_CODE24_DEBUG.apk
-    - artifacts/SONUS_EDIT_2.4_CODE24_DEBUG_SHA256.txt
-    - artifacts/SONUS_EDIT_2.4_CODE24_RELEASE.apk
-    - artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_SHA256.txt
-    - artifacts/SONUS_EDIT_2.4_CODE24_RELEASE_SIGNER_SHA256.txt
-    - artifacts/KEY_SHA256.txt
-    - _sonus_edit_code24/**/app/build/test-results/**
-    - _sonus_edit_code24/**/app/build/reports/**
+      - artifacts/CODE25_BUILD_CONFIGURATION.txt
+      - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk
+      - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG_SHA256.txt
+      - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk
+      - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SHA256.txt
+      - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SIGNER_SHA256.txt
+      - _sonus_edit_code25/**/app/build/test-results/**
+      - _sonus_edit_code25/**/app/build/reports/**
