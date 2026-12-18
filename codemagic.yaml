@@ -55,6 +55,27 @@ workflows:
           fi
           printf 'Original signer SHA-256: %s\n' "$ACTUAL_FINGERPRINT" >> "$BUILD_CONFIG"
           printf 'Codemagic Android signing reference: sonus_edit_original\n' >> "$BUILD_CONFIG"
+
+          # Carry Codemagic's verified identity into subsequent script/Gradle steps.
+          # CM_ENV is a KEY=value file (not a shell script): write exact values, never log them.
+          python3 - "$CM_ENV" <<'PY_SIGNING_ENV'
+          import os, sys
+          pairs = {
+              "SONUS_KEYSTORE_PATH": "CM_KEYSTORE_PATH",
+              "SONUS_KEYSTORE_PASSWORD": "CM_KEYSTORE_PASSWORD",
+              "SONUS_KEY_ALIAS": "CM_KEY_ALIAS",
+              "SONUS_KEY_PASSWORD": "CM_KEY_PASSWORD",
+          }
+          with open(sys.argv[1], "a", encoding="utf-8") as env_file:
+              for target, source in pairs.items():
+                  value = os.environ.get(source, "")
+                  if not value:
+                      raise SystemExit(f"ERROR: {source} disappeared after keystore validation.")
+                  if "\n" in value or "\r" in value:
+                      raise SystemExit(f"ERROR: {source} contains a line break and cannot be passed through CM_ENV safely.")
+                  env_file.write(f"{target}={value}\n")
+          PY_SIGNING_ENV
+          printf 'SONUS_SIGNER_FINGERPRINT=%s\n' "$ACTUAL_FINGERPRINT" >> "$CM_ENV"
           if [ -z "${SONUS_API_TOKEN:-}" ]; then
             log "WARNING: SONUS_API_TOKEN ausente. Recursos autenticados do catálogo R2/efeitos poderão ficar indisponíveis."
             printf 'Cloudflare Worker token: AUSENTE\n' >> "$BUILD_CONFIG"
@@ -113,8 +134,7 @@ workflows:
           printf 'Selected source package: %s\n' "$(basename "$SELECTED_ARCHIVE")" >> "$BUILD_CONFIG"
           printf 'Project directory: %s\n' "$PROJECT_DIR" >> "$BUILD_CONFIG"
           printf 'SONUS_EDIT_PROJECT_DIR=%s\n' "$PROJECT_DIR" >> "$CM_ENV"
-          printf 'SONUS_SIGNER_FINGERPRINT=%s\n' "$ACTUAL_FINGERPRINT" >> "$CM_ENV"
-          log "[CODE25 3/5] Projeto CODE25 e identidade de assinatura original validados."
+          log "[CODE25 3/5] Projeto CODE25 e identidade de assinatura original validados e encaminhados ao Gradle."
 
       - name: Install Gradle 8.13
         script: |
@@ -134,6 +154,14 @@ workflows:
           set -euo pipefail
           cd "$SONUS_EDIT_PROJECT_DIR"
           python3 scripts/validate_sonus_edit_2_5_code25.py
+
+      - name: Verify Gradle release signing configuration
+        script: |
+          set -Eeuo pipefail
+          cd "$SONUS_EDIT_PROJECT_DIR"
+          REPORT="$CM_BUILD_DIR/artifacts/CODE25_GRADLE_SIGNING_REPORT.txt"
+          "$GRADLE_CM" --no-daemon --console=plain :app:signingReport | tee "$REPORT"
+          python3 scripts/verify_code25_gradle_signing.py "$REPORT" "$SONUS_SIGNER_FINGERPRINT" "sonusedit"
 
       - name: Compile Kotlin
         script: |
@@ -172,19 +200,41 @@ workflows:
             echo "ERROR: apksigner não encontrado; não é possível validar o certificado do APK Release."
             exit 41
           fi
-          SIGNATURE_REPORT="$("$APKSIGNER" verify --print-certs "$APK")"
-          ACTUAL_APK_FINGERPRINT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print toupper($2); exit}' | tr -d ':[:space:]')"
-          EXPECTED_APK_FINGERPRINT="$(printf '%s' "$SONUS_SIGNER_FINGERPRINT" | tr -d ':[:space:]')"
+          SIGNATURE_REPORT="$($APKSIGNER verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$SIGNATURE_REPORT" > "$CM_BUILD_DIR/artifacts/CODE25_APKSIGNER_REPORT.txt"
+          ACTUAL_APK_FINGERPRINT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print toupper($2); exit}' | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED_APK_FINGERPRINT="$(printf '%s' "$SONUS_SIGNER_FINGERPRINT" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
+          echo "APK signer SHA-256 (obtido): ${ACTUAL_APK_FINGERPRINT:-AUSENTE}"
+          echo "APK signer SHA-256 (esperado): $EXPECTED_APK_FINGERPRINT"
           if [ -z "$ACTUAL_APK_FINGERPRINT" ] || [ "$ACTUAL_APK_FINGERPRINT" != "$EXPECTED_APK_FINGERPRINT" ]; then
             echo "ERROR: o APK Release não foi assinado com o certificado original SONUS EDIT. Artefato rejeitado."
             exit 42
           fi
+          ZIPALIGN="$(dirname "$APKSIGNER")/zipalign"
+          if [ ! -x "$ZIPALIGN" ]; then
+            echo "ERROR: zipalign não encontrado ao lado do apksigner."
+            exit 43
+          fi
+          "$ZIPALIGN" -c -v 4 "$APK"
+          AAPT="$(dirname "$APKSIGNER")/aapt"
+          if [ ! -x "$AAPT" ]; then
+            echo "ERROR: aapt não encontrado; não é possível validar package/version do APK."
+            exit 44
+          fi
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -Fq "package: name='com.sonusstudios.sonusedit' versionCode='25' versionName='2.5'" || {
+            echo "ERROR: applicationId ou versionamento do APK Release não corresponde ao CODE25."
+            printf '%s\n' "$BADGING" | head -n 3
+            exit 45
+          }
           cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk"
           printf 'APK signer SHA-256: %s\n' "$SONUS_SIGNER_FINGERPRINT" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SIGNER_SHA256.txt"
           shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SHA256.txt"
           echo "APK Release assinado e certificado original conferido."
     artifacts:
       - artifacts/CODE25_BUILD_CONFIGURATION.txt
+      - artifacts/CODE25_GRADLE_SIGNING_REPORT.txt
+      - artifacts/CODE25_APKSIGNER_REPORT.txt
       - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk
       - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG_SHA256.txt
       - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk
