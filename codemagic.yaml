@@ -1,6 +1,6 @@
 workflows:
-  sonus-edit-2-5-code25:
-    name: SONUS EDIT 2.5 CODE25
+  sonus-edit-2-6-code26:
+    name: SONUS EDIT 2.6 CODE26
     max_build_duration: 90
     instance_type: mac_mini_m2
     environment:
@@ -8,8 +8,6 @@ workflows:
       # Codemagic exposes CM_KEYSTORE_PATH, CM_KEYSTORE_PASSWORD, CM_KEY_ALIAS and CM_KEY_PASSWORD.
       android_signing:
         - sonus_edit_original
-      groups:
-        - sonus_r2
       vars:
         CM_CLONE_DEPTH: 1
         CM_CLONE_UNSHALLOW: 'false'
@@ -19,17 +17,17 @@ workflows:
         - $HOME/.gradle/caches
         - $HOME/.gradle/codemagic
     scripts:
-      - name: Prepare SONUS EDIT 2.5 package and validate original signer
+      - name: Prepare SONUS EDIT 2.6 package and validate original signer
         script: |
           set -Eeuo pipefail
           : "${CM_BUILD_DIR:?Codemagic não definiu CM_BUILD_DIR}"
           : "${CM_ENV:?Codemagic não definiu CM_ENV}"
           mkdir -p "$CM_BUILD_DIR/artifacts"
-          BUILD_CONFIG="$CM_BUILD_DIR/artifacts/CODE25_BUILD_CONFIGURATION.txt"
+          BUILD_CONFIG="$CM_BUILD_DIR/artifacts/CODE26_BUILD_CONFIGURATION.txt"
           : > "$BUILD_CONFIG"
           log() { printf '%s\n' "$1"; }
 
-          log "[CODE25 1/5] Verificando a identidade de assinatura original..."
+          log "[CODE26 1/5] Verificando a identidade de assinatura original..."
           for REQUIRED in CM_KEYSTORE_PATH CM_KEYSTORE_PASSWORD CM_KEY_ALIAS CM_KEY_PASSWORD; do
             if [ -z "$(printenv "$REQUIRED" 2>/dev/null || true)" ]; then
               log "ERROR: Codemagic não forneceu $REQUIRED. Confira environment.android_signing: sonus_edit_original."
@@ -40,7 +38,7 @@ workflows:
             log "ERROR: o caminho CM_KEYSTORE_PATH não aponta para um arquivo existente."
             exit 32
           fi
-          SIGN_DIR="$HOME/.sonus-edit-signing-code25"
+          SIGN_DIR="$HOME/.sonus-edit-signing-code26"
           mkdir -p "$SIGN_DIR"
           chmod 700 "$SIGN_DIR"
           if ! keytool -list -v -keystore "$CM_KEYSTORE_PATH" -storepass "$CM_KEYSTORE_PASSWORD" -alias "$CM_KEY_ALIAS" > "$SIGN_DIR/certificate.txt" 2> "$SIGN_DIR/keytool-error.txt"; then
@@ -76,15 +74,8 @@ workflows:
                   env_file.write(f"{target}={value}\n")
           PY_SIGNING_ENV
           printf 'SONUS_SIGNER_FINGERPRINT=%s\n' "$ACTUAL_FINGERPRINT" >> "$CM_ENV"
-          if [ -z "${SONUS_API_TOKEN:-}" ]; then
-            log "WARNING: SONUS_API_TOKEN ausente. Recursos autenticados do catálogo R2/efeitos poderão ficar indisponíveis."
-            printf 'Cloudflare Worker token: AUSENTE\n' >> "$BUILD_CONFIG"
-          else
-            printf 'Cloudflare Worker token: configurado\n' >> "$BUILD_CONFIG"
-          fi
-
-          log "[CODE25 2/5] Localizando e validando o pacote CODE25..."
-          EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_code25"
+          log "[CODE26 2/5] Localizando e validando o pacote CODE26..."
+          EXTRACT_ROOT="$CM_BUILD_DIR/_sonus_edit_code26"
           PROJECT_DIR=""
           SELECTED_ARCHIVE=""
           validate_project() {
@@ -92,17 +83,17 @@ workflows:
             [ -f "$check_dir/settings.gradle.kts" ] || return 1
             [ -f "$check_dir/app/build.gradle.kts" ] || return 1
             [ -f "$check_dir/BUILD_VERSION.txt" ] || return 1
-            grep -Fqx 'versionName=2.5' "$check_dir/BUILD_VERSION.txt" || return 1
-            grep -Fqx 'versionCode=25' "$check_dir/BUILD_VERSION.txt" || return 1
-            grep -Fq 'versionName = "2.5"' "$check_dir/app/build.gradle.kts" || return 1
-            grep -Fq 'versionCode = 25' "$check_dir/app/build.gradle.kts" || return 1
-            [ -f "$check_dir/scripts/validate_sonus_edit_2_5_code25.py" ] || return 1
+            grep -Fqx 'versionName=2.6' "$check_dir/BUILD_VERSION.txt" || return 1
+            grep -Fqx 'versionCode=26' "$check_dir/BUILD_VERSION.txt" || return 1
+            grep -Fq 'versionName = "2.6"' "$check_dir/app/build.gradle.kts" || return 1
+            grep -Fq 'versionCode = 26' "$check_dir/app/build.gradle.kts" || return 1
+            [ -f "$check_dir/scripts/validate_sonus_edit_2_6_code26.py" ] || return 1
             return 0
           }
           for CANDIDATE in \
             "$CM_BUILD_DIR/SonusEdit.zip" \
-            "$CM_BUILD_DIR/SonusEdit_2.5_CODE25_FINAL.zip" \
-            "$CM_BUILD_DIR/SonusEdit_2.5_CODE25.zip"; do
+            "$CM_BUILD_DIR/SonusEdit_2.6_CODE26_FINAL.zip" \
+            "$CM_BUILD_DIR/SonusEdit_2.6_CODE26.zip"; do
             if [ -f "$CANDIDATE" ]; then
               log "Pacote encontrado: $(basename "$CANDIDATE")"
               if ! unzip -tq "$CANDIDATE" >/dev/null 2>&1; then
@@ -123,18 +114,18 @@ workflows:
                 SELECTED_ARCHIVE="$CANDIDATE"
                 break
               fi
-              log "Pacote rejeitado: estrutura ou versão diferente de 2.5/CODE25."
+              log "Pacote rejeitado: estrutura ou versão diferente de 2.6/CODE26."
             fi
           done
           if [ -z "$PROJECT_DIR" ]; then
-            log "ERROR: nenhum SonusEdit.zip CODE25 válido foi encontrado. Atualize o arquivo canônico no GitHub."
+            log "ERROR: nenhum SonusEdit.zip CODE26 válido foi encontrado. Atualize o arquivo canônico no GitHub."
             find "$CM_BUILD_DIR" -maxdepth 3 -type f \( -name settings.gradle.kts -o -name BUILD_VERSION.txt -o -name 'SonusEdit*.zip' \) -print | head -n 80 || true
             exit 35
           fi
           printf 'Selected source package: %s\n' "$(basename "$SELECTED_ARCHIVE")" >> "$BUILD_CONFIG"
           printf 'Project directory: %s\n' "$PROJECT_DIR" >> "$BUILD_CONFIG"
           printf 'SONUS_EDIT_PROJECT_DIR=%s\n' "$PROJECT_DIR" >> "$CM_ENV"
-          log "[CODE25 3/5] Projeto CODE25 e identidade de assinatura original validados e encaminhados ao Gradle."
+          log "[CODE26 3/5] Projeto CODE26 e identidade de assinatura original validados e encaminhados ao Gradle."
 
       - name: Install Gradle 8.13
         script: |
@@ -149,19 +140,19 @@ workflows:
           printf 'GRADLE_CM=%s\n' "$GRADLE_HOME_CM/bin/gradle" >> "$CM_ENV"
           "$GRADLE_HOME_CM/bin/gradle" --version
 
-      - name: Static validation CODE25
+      - name: Static validation CODE26
         script: |
           set -euo pipefail
           cd "$SONUS_EDIT_PROJECT_DIR"
-          python3 scripts/validate_sonus_edit_2_5_code25.py
+          python3 scripts/validate_sonus_edit_2_6_code26.py
 
       - name: Verify Gradle release signing configuration
         script: |
           set -Eeuo pipefail
           cd "$SONUS_EDIT_PROJECT_DIR"
-          REPORT="$CM_BUILD_DIR/artifacts/CODE25_GRADLE_SIGNING_REPORT.txt"
+          REPORT="$CM_BUILD_DIR/artifacts/CODE26_GRADLE_SIGNING_REPORT.txt"
           "$GRADLE_CM" --no-daemon --console=plain :app:signingReport | tee "$REPORT"
-          python3 scripts/verify_code25_gradle_signing.py "$REPORT" "$SONUS_SIGNER_FINGERPRINT" "sonusedit"
+          python3 scripts/verify_code26_gradle_signing.py "$REPORT" "$SONUS_SIGNER_FINGERPRINT" "sonusedit"
 
       - name: Compile Kotlin
         script: |
@@ -182,8 +173,8 @@ workflows:
           "$GRADLE_CM" --no-daemon --stacktrace :app:assembleDebug
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
-          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk"
-          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_DEBUG_SHA256.txt"
+          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.6_CODE26_DEBUG.apk"
+          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.6_CODE26_DEBUG.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.6_CODE26_DEBUG_SHA256.txt"
 
       - name: Build and verify signed release APK
         script: |
@@ -200,7 +191,7 @@ workflows:
             echo "ERROR: apksigner não encontrado; não é possível validar o certificado do APK Release."
             exit 41
           fi
-          SIGNATURE_REPORT="$CM_BUILD_DIR/artifacts/CODE25_APKSIGNER_REPORT.txt"
+          SIGNATURE_REPORT="$CM_BUILD_DIR/artifacts/CODE26_APKSIGNER_REPORT.txt"
           # Capture BOTH stdout and stderr. Some Android Build Tools releases write
           # verification diagnostics to stderr; command substitution without 2>&1
           # previously produced an empty report and a false "AUSENTE" fingerprint.
@@ -211,16 +202,16 @@ workflows:
           fi
           EXPECTED_APK_FINGERPRINT="$(printf '%s' "$SONUS_SIGNER_FINGERPRINT" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
           set +e
-          python3 scripts/verify_code25_apk_signer.py "$SIGNATURE_REPORT" "$EXPECTED_APK_FINGERPRINT"
+          python3 scripts/verify_code26_apk_signer.py "$SIGNATURE_REPORT" "$EXPECTED_APK_FINGERPRINT"
           SIGNER_VERIFY_STATUS=$?
           set -e
           if [ "$SIGNER_VERIFY_STATUS" -eq 2 ]; then
             # Secondary extraction path for JAR/v1 certificate metadata. This does
             # not override a real mismatch; it only handles an unparseable apksigner report.
-            KEYTOOL_REPORT="$CM_BUILD_DIR/artifacts/CODE25_KEYTOOL_APK_REPORT.txt"
+            KEYTOOL_REPORT="$CM_BUILD_DIR/artifacts/CODE26_KEYTOOL_APK_REPORT.txt"
             if keytool -printcert -jarfile "$APK" > "$KEYTOOL_REPORT" 2>&1; then
               set +e
-              python3 scripts/verify_code25_apk_signer.py "$SIGNATURE_REPORT" "$EXPECTED_APK_FINGERPRINT" "$KEYTOOL_REPORT"
+              python3 scripts/verify_code26_apk_signer.py "$SIGNATURE_REPORT" "$EXPECTED_APK_FINGERPRINT" "$KEYTOOL_REPORT"
               SIGNER_VERIFY_STATUS=$?
               set -e
             fi
@@ -229,9 +220,9 @@ workflows:
             echo "ERROR: verificação do certificado do APK Release falhou (status $SIGNER_VERIFY_STATUS). APK não será publicado."
             echo "--- apksigner report ---"
             cat "$SIGNATURE_REPORT"
-            if [ -f "$CM_BUILD_DIR/artifacts/CODE25_KEYTOOL_APK_REPORT.txt" ]; then
+            if [ -f "$CM_BUILD_DIR/artifacts/CODE26_KEYTOOL_APK_REPORT.txt" ]; then
               echo "--- keytool fallback report ---"
-              cat "$CM_BUILD_DIR/artifacts/CODE25_KEYTOOL_APK_REPORT.txt"
+              cat "$CM_BUILD_DIR/artifacts/CODE26_KEYTOOL_APK_REPORT.txt"
             fi
             exit 42
           fi
@@ -247,24 +238,24 @@ workflows:
             exit 44
           fi
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\n' "$BADGING" | grep -Fq "package: name='com.sonusstudios.sonusedit' versionCode='25' versionName='2.5'" || {
-            echo "ERROR: applicationId ou versionamento do APK Release não corresponde ao CODE25."
+          printf '%s\n' "$BADGING" | grep -Fq "package: name='com.sonusstudios.sonusedit' versionCode='26' versionName='2.6'" || {
+            echo "ERROR: applicationId ou versionamento do APK Release não corresponde ao CODE26."
             printf '%s\n' "$BADGING" | head -n 3
             exit 45
           }
-          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk"
-          printf 'APK signer SHA-256: %s\n' "$SONUS_SIGNER_FINGERPRINT" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SIGNER_SHA256.txt"
-          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SHA256.txt"
+          cp "$APK" "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.6_CODE26_RELEASE.apk"
+          printf 'APK signer SHA-256: %s\n' "$SONUS_SIGNER_FINGERPRINT" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.6_CODE26_RELEASE_SIGNER_SHA256.txt"
+          shasum -a 256 "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.6_CODE26_RELEASE.apk" > "$CM_BUILD_DIR/artifacts/SONUS_EDIT_2.6_CODE26_RELEASE_SHA256.txt"
           echo "APK Release assinado e certificado original conferido."
     artifacts:
-      - artifacts/CODE25_BUILD_CONFIGURATION.txt
-      - artifacts/CODE25_GRADLE_SIGNING_REPORT.txt
-      - artifacts/CODE25_APKSIGNER_REPORT.txt
-      - artifacts/CODE25_KEYTOOL_APK_REPORT.txt
-      - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG.apk
-      - artifacts/SONUS_EDIT_2.5_CODE25_DEBUG_SHA256.txt
-      - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE.apk
-      - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SHA256.txt
-      - artifacts/SONUS_EDIT_2.5_CODE25_RELEASE_SIGNER_SHA256.txt
-      - _sonus_edit_code25/**/app/build/test-results/**
-      - _sonus_edit_code25/**/app/build/reports/**
+      - artifacts/CODE26_BUILD_CONFIGURATION.txt
+      - artifacts/CODE26_GRADLE_SIGNING_REPORT.txt
+      - artifacts/CODE26_APKSIGNER_REPORT.txt
+      - artifacts/CODE26_KEYTOOL_APK_REPORT.txt
+      - artifacts/SONUS_EDIT_2.6_CODE26_DEBUG.apk
+      - artifacts/SONUS_EDIT_2.6_CODE26_DEBUG_SHA256.txt
+      - artifacts/SONUS_EDIT_2.6_CODE26_RELEASE.apk
+      - artifacts/SONUS_EDIT_2.6_CODE26_RELEASE_SHA256.txt
+      - artifacts/SONUS_EDIT_2.6_CODE26_RELEASE_SIGNER_SHA256.txt
+      - _sonus_edit_code26/**/app/build/test-results/**
+      - _sonus_edit_code26/**/app/build/reports/**
